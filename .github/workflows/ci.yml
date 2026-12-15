@@ -35,8 +35,8 @@ jobs:
       - run: uv run pytest
 
   # Real end-to-end smoke run against the live sources, kept small: one month of
-  # yellow and green taxi plus weather, then the dbt warehouse. Ingest runs twice
-  # to prove reruns are idempotent.
+  # yellow and green taxi plus weather, then the dbt warehouse, all through the
+  # pipeline runner. It runs twice to prove reruns are idempotent.
   smoke-ingest:
     needs: unit-tests
     runs-on: ubuntu-latest
@@ -60,18 +60,14 @@ jobs:
           git log -1 --oneline
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
-      - name: First run (downloads and loads)
-        run: uv run python -m ingestion all
-      - name: Second run (should skip, no duplicates)
-        run: uv run python -m ingestion all
-      - name: Show what landed
-        run: uv run python -m ingestion status
-      - name: dbt build (seeds, models, unit tests, data tests)
-        run: uv run dbt build --project-dir warehouse --profiles-dir warehouse
-      - name: dbt build again (incremental, nothing new)
-        run: uv run dbt build --project-dir warehouse --profiles-dir warehouse
-      - name: dbt source freshness
-        run: uv run dbt source freshness --project-dir warehouse --profiles-dir warehouse
+      - name: Pipeline run 1 (download, load, check, dbt build, freshness)
+        run: uv run python -m pipeline run
+      - name: Pipeline run 2 (should skip loads and add no duplicates)
+        run: uv run python -m pipeline run --text-logs
+      - name: Run history and raw status
+        run: |
+          uv run python -m pipeline history
+          uv run python -m ingestion status
       - name: Show data quality report and marts
         run: |
           uv run python - <<'PY'

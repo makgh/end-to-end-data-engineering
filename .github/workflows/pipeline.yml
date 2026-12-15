@@ -1,0 +1,119 @@
+name: pipeline
+
+on:
+  schedule:
+    - cron: "30 6 * * *" # daily at 06:30 UTC
+  workflow_dispatch:
+    inputs:
+      backfill_months:
+        description: "Months to (re)load, space separated, e.g. 2026-04 2026-05. Empty = normal run."
+        required: false
+        default: ""
+      full_refresh:
+        description: "Rebuild incremental dbt models from scratch"
+        type: boolean
+        default: false
+
+# Never run two pipelines at once against the same warehouse state.
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write # to open an issue when a run fails
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DUCKDB_MEMORY_LIMIT: 5GB
+    steps:
+      # SHA-256 repo: actions/checkout cannot fetch it, a plain clone can.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
+
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+
+      # Runners are throwaway. Until the S3 raw layer exists, the raw files and the
+      # DuckDB warehouse persist between runs in the Actions cache: restore the latest.
+      - name: Restore warehouse state
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: warehouse-${{ github.run_id }}
+          restore-keys: warehouse-
+
+      - name: Run pipeline
+        env:
+          BACKFILL: ${{ inputs.backfill_months }}
+          FULL_REFRESH: ${{ inputs.full_refresh }}
+        run: |
+          args=()
+          if [ -n "$BACKFILL" ]; then args+=(--backfill $BACKFILL); fi
+          if [ "$FULL_REFRESH" = "true" ]; then args+=(--full-refresh); fi
+          uv run python -m pipeline run "${args[@]}"
+
+      # Save only after a successful run, so a failed run never becomes the new baseline.
+      - name: Save warehouse state
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: warehouse-${{ github.run_id }}
+
+      - name: Run history
+        if: always()
+        run: uv run python -m pipeline history --limit 5
+
+      - name: Upload warehouse file
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-duckdb
+          path: data/warehouse.duckdb
+          retention-days: 7
+
+      # Alert: one open issue tracks an ongoing failure; later failures comment on it.
+      - name: Alert on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          title="Pipeline run failing"
+          body="Run failed: $RUN_URL (trigger: ${{ github.event_name }})"
+          existing=$(gh issue list --repo "$REPO" --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$title" --body "$body"
+          fi
+          if [ -n "$SLACK_WEBHOOK_URL" ]; then
+            curl -sf -X POST -H 'Content-Type: application/json' \
+              --data "{\"text\": \"$title: $RUN_URL\"}" "$SLACK_WEBHOOK_URL"
+          fi
+
+      - name: Close the failure issue once a run succeeds again
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          existing=$(gh issue list --repo "$REPO" --state open --search 'in:title "Pipeline run failing"' --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$REPO" --comment "Recovered: $RUN_URL"
+          fi

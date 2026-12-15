@@ -1,4 +1,4 @@
-.PHONY: setup test ingest ingest-taxi ingest-weather check status dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
+.PHONY: setup test ingest ingest-taxi ingest-weather check status run run-text backfill history dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
 
 setup:          ## install Python and all dependencies into .venv
 	uv sync
@@ -20,6 +20,18 @@ check:
 
 status:         ## show raw table sizes and the latest loads
 	uv run python -m ingestion status
+
+run:            ## the whole pipeline: ingest, raw checks, dbt build, freshness (JSON logs)
+	uv run python -m pipeline run
+
+run-text:       ## same, with human-readable logs
+	uv run python -m pipeline run --text-logs
+
+backfill:       ## reload months, e.g. make backfill MONTHS="2026-04 2026-05"
+	uv run python -m pipeline run --backfill $(MONTHS)
+
+history:        ## recent runs and step outcomes from ops.run_log
+	uv run python -m pipeline history
 
 DBT_DIRS = --project-dir warehouse --profiles-dir warehouse
 
