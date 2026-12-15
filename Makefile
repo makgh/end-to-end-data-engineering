@@ -1,10 +1,10 @@
-.PHONY: setup test ingest ingest-taxi ingest-weather check status run run-text backfill history dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
+.PHONY: dashboard setup test ingest ingest-taxi ingest-weather check status run run-text backfill history dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
 
-setup:          ## install Python and all dependencies into .venv
-	uv sync
+setup:          ## install Python and all dependencies (incl. dashboard) into .venv
+	uv sync --all-groups
 
-test:           ## run the unit tests (no network needed)
-	uv run pytest
+test:           ## run all tests offline: unit, dbt integration, end-to-end, dashboard
+	uv run --all-groups pytest
 
 ingest:         ## ingest every source, then run raw data quality checks
 	uv run python -m ingestion all
@@ -46,6 +46,9 @@ dbt-freshness:  ## check how recently each raw source was loaded
 
 dbt-docs:       ## generate and serve the dbt docs site (lineage graph) on localhost:8080
 	uv run dbt docs generate $(DBT_DIRS) && uv run dbt docs serve $(DBT_DIRS)
+
+dashboard:      ## open the Streamlit dashboard on localhost:8501
+	uv run --group dashboard streamlit run dashboard/app.py
 
 clean:          ## delete local raw files and the warehouse (they are rebuilt by `make ingest`)
 	rm -rf data/ warehouse/target warehouse/logs
