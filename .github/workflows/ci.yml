@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -16,6 +16,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # This repo uses SHA-256 git objects; PR merge refs cannot be fetched by SHA,
+          # so check out the branch by name instead.
+          ref: ${{ github.head_ref || github.ref }}
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - run: uv run pytest
@@ -32,6 +36,10 @@ jobs:
       PIPELINE_TAXI_END_MONTH: "2026-01"
     steps:
       - uses: actions/checkout@v4
+        with:
+          # This repo uses SHA-256 git objects; PR merge refs cannot be fetched by SHA,
+          # so check out the branch by name instead.
+          ref: ${{ github.head_ref || github.ref }}
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - name: First run (downloads and loads)
