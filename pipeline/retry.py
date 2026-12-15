@@ -23,6 +23,13 @@ TRANSIENT_ERRORS: tuple[type[BaseException], ...] = (
 
 
 def is_transient(exc: BaseException) -> bool:
+    try:  # Postgres not reachable yet (e.g. still starting) is worth a retry.
+        import psycopg
+
+        if isinstance(exc, psycopg.OperationalError):
+            return True
+    except ImportError:
+        pass
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
         return exc.response.status_code == 429 or exc.response.status_code >= 500
     return isinstance(exc, TRANSIENT_ERRORS)

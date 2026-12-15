@@ -33,6 +33,7 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--full-refresh", action="store_true", help="rebuild incremental dbt models")
     run.add_argument("--skip-dbt", action="store_true", help="ingest and check only")
     run.add_argument("--text-logs", action="store_true", help="human-readable logs instead of JSON")
+    sub.add_parser("export-postgres", help="copy the marts into Postgres (PIPELINE_POSTGRES_DSN)")
     history = sub.add_parser("history", help="show recent runs")
     history.add_argument("--limit", type=int, default=10)
     return parser.parse_args(argv)
@@ -59,6 +60,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "history":
         logs.configure(json_logs=False)
         show_history(args.limit)
+        return 0
+
+    if args.command == "export-postgres":
+        import os
+
+        from pipeline.export_postgres import export_marts
+
+        logs.configure(json_logs=False)
+        dsn = os.environ.get("PIPELINE_POSTGRES_DSN")
+        if not dsn:
+            log.error("PIPELINE_POSTGRES_DSN is not set")
+            return 1
+        for result in export_marts(load_settings().duckdb_path, dsn):
+            print(f"{result.table:<40} {result.rows:>8,} rows")
         return 0
 
     logs.configure(json_logs=not args.text_logs)

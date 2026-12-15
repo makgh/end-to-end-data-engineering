@@ -94,8 +94,9 @@ Nothing to install but [Docker Desktop](https://docs.docker.com/desktop/):
 
 ```bash
 docker compose build
-docker compose run --rm pipeline     # one full run
-docker compose up dashboard          # http://localhost:8501
+docker compose up -d postgres pgadmin   # Postgres :5432, pgAdmin http://localhost:8080
+docker compose run --rm pipeline        # one full run, ending with the marts copied into Postgres
+docker compose up dashboard             # http://localhost:8501
 ```
 
 Details and design notes: [docs/04-docker.md](docs/04-docker.md).
