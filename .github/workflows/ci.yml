@@ -10,16 +10,26 @@ concurrency:
   group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # This repo uses SHA-256 git objects; PR merge refs cannot be fetched by SHA,
-          # so check out the branch by name instead.
-          ref: ${{ github.head_ref || github.ref }}
+      # This repo uses SHA-256 git objects, which actions/checkout cannot fetch
+      # ("mismatched algorithms"). A plain git clone detects the format itself.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - run: uv run pytest
@@ -35,11 +45,18 @@ jobs:
       PIPELINE_TAXI_START_MONTH: "2026-01"
       PIPELINE_TAXI_END_MONTH: "2026-01"
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # This repo uses SHA-256 git objects; PR merge refs cannot be fetched by SHA,
-          # so check out the branch by name instead.
-          ref: ${{ github.head_ref || github.ref }}
+      # This repo uses SHA-256 git objects, which actions/checkout cannot fetch
+      # ("mismatched algorithms"). A plain git clone detects the format itself.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - name: First run (downloads and loads)
