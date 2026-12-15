@@ -56,12 +56,14 @@ def print_status(con) -> None:
         print(f"  raw.{name:<20} {count:>12,} rows")
     print("latest loads:")
     for row in con.execute(
-        "SELECT finished_at, source, object, status, row_count FROM raw.load_log "
+        # strftime in SQL: fetching TIMESTAMPTZ into Python would need pytz.
+        "SELECT strftime(finished_at, '%Y-%m-%d %H:%M:%S'), source, object, status, row_count "
+        "FROM raw.load_log "
         "ORDER BY finished_at DESC LIMIT 15"
     ).fetchall():
         finished, source, obj, status, rows = row
         rows_txt = "" if rows is None else f"{rows:,}"
-        print(f"  {finished:%Y-%m-%d %H:%M:%S}  {source:<10} {obj:<38} {status:<14} {rows_txt}")
+        print(f"  {finished}  {source:<10} {obj:<38} {status:<14} {rows_txt}")
 
 
 def main(argv: list[str] | None = None) -> int:

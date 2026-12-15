@@ -89,3 +89,15 @@ def test_server_error_fails_and_is_logged(con, session, settings):
     assert raised
     assert con.execute("SELECT status FROM raw.load_log").fetchone() == ("failed",)
     assert not raw_file_path(settings.raw_dir, "green", "2026-01").exists()
+
+
+@responses.activate
+def test_status_command_prints_tables_and_loads(settings, tmp_path, monkeypatch, capsys):
+    from ingestion.__main__ import main
+
+    monkeypatch.setenv("PIPELINE_CONFIG", str(tmp_path / "pipeline.toml"))
+    _mock_file(tmp_path, "green", "2026-01", rows=3)
+    assert main(["taxi", "--services", "green", "--months", "2026-01"]) == 0
+    assert main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "raw.green_trips" in out and "loaded" in out
