@@ -70,6 +70,7 @@ flowchart LR
 | 3. Scheduled runs, logging, error handling | `pipeline/`, `.github/workflows/pipeline.yml`, [docs/03-automation.md](docs/03-automation.md) |
 | 4. Two analytical outputs | `mart_monthly_zone_revenue`, `mart_weather_impact`, `dashboard/app.py` |
 | 5. Documentation and demo | this README, `docs/`, [Demo](#demo-an-end-to-end-run) |
+| Zoomcamp Module 1: containerisation | `Dockerfile`, `docker-compose.yml`, [docs/04-docker.md](docs/04-docker.md) |
 
 ## Setup
 
@@ -86,6 +87,18 @@ cp .env.example .env   # optional: override the month window, paths
 Configuration lives in `config/pipeline.toml` (month window, services, weather location, HTTP
 retries). Any value can be overridden with a `PIPELINE_*` environment variable; see `.env.example`.
 Nothing in the repo is a secret.
+
+## Run with Docker only
+
+Nothing to install but [Docker Desktop](https://docs.docker.com/desktop/):
+
+```bash
+docker compose build
+docker compose run --rm pipeline     # one full run
+docker compose up dashboard          # http://localhost:8501
+```
+
+Details and design notes: [docs/04-docker.md](docs/04-docker.md).
 
 ## Demo: an end-to-end run
 
@@ -161,8 +174,9 @@ ingestion/               sources -> raw layer, raw checks   (python -m ingestion
 warehouse/               dbt project: models, seeds, macros, tests
 pipeline/                runner, JSON logging, retries      (python -m pipeline ...)
 dashboard/app.py         Streamlit dashboard
+Dockerfile, docker-compose.yml   run everything in containers
 tests/                   pytest: unit, dbt integration, end-to-end, dashboard
-.github/workflows/       ci.yml (tests + live smoke run), pipeline.yml (daily schedule)
+.github/workflows/       ci.yml (tests, live smoke run, Docker run), pipeline.yml (daily schedule)
 docs/                    stage-by-stage notes
 ```
 

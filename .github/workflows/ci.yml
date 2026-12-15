@@ -80,3 +80,52 @@ jobs:
           ]:
               con.sql(sql).show(max_width=200)
           PY
+
+  # Module 1: the same pipeline, run only through Docker. Builds the image, runs the
+  # pipeline container twice on live data, then checks the dashboard container is healthy.
+  docker:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PIPELINE_TAXI_SERVICES: yellow,green
+      PIPELINE_TAXI_START_MONTH: "2026-01"
+      PIPELINE_TAXI_END_MONTH: "2026-01"
+    steps:
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
+      - name: Build image
+        run: |
+          docker compose build
+          docker image ls nyc-taxi-pipeline:local
+      - name: Pipeline run 1 in a container
+        run: docker compose run --rm pipeline
+      - name: Pipeline run 2 in a container (state kept in the volume, nothing reloaded)
+        run: docker compose run --rm pipeline python -m pipeline run --text-logs
+      - name: Run history from inside the container
+        run: docker compose run --rm pipeline python -m pipeline history
+      - name: Dashboard container is healthy and serves the app
+        run: |
+          docker compose up -d dashboard
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q dashboard)")
+            echo "health: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 3
+          done
+          [ "$status" = "healthy" ]
+          curl -sf http://localhost:8501/_stcore/health
+          curl -sf http://localhost:8501/ | grep -qi streamlit
+      - name: Container runs as non-root
+        run: test "$(docker compose run --rm pipeline id -u)" != "0"
+      - name: Clean up
+        if: always()
+        run: docker compose down -v

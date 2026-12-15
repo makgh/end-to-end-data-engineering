@@ -1,4 +1,4 @@
-.PHONY: dashboard setup test ingest ingest-taxi ingest-weather check status run run-text backfill history dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
+.PHONY: docker-build docker-run docker-dashboard docker-shell docker-clean dashboard setup test ingest ingest-taxi ingest-weather check status run run-text backfill history dbt-build dbt-full-refresh dbt-freshness dbt-docs clean
 
 setup:          ## install Python and all dependencies (incl. dashboard) into .venv
 	uv sync --all-groups
@@ -49,6 +49,21 @@ dbt-docs:       ## generate and serve the dbt docs site (lineage graph) on local
 
 dashboard:      ## open the Streamlit dashboard on localhost:8501
 	uv run --group dashboard streamlit run dashboard/app.py
+
+docker-build:   ## build the project image (everything inside, nothing to install but Docker)
+	docker compose build
+
+docker-run:     ## one full pipeline run inside a container
+	docker compose run --rm pipeline
+
+docker-dashboard: ## dashboard container on http://localhost:8501
+	docker compose up dashboard
+
+docker-shell:   ## a shell inside the image, e.g. to run dbt or python by hand
+	docker compose run --rm pipeline bash
+
+docker-clean:   ## stop containers and DELETE the warehouse volume
+	docker compose down -v
 
 clean:          ## delete local raw files and the warehouse (they are rebuilt by `make ingest`)
 	rm -rf data/ warehouse/target warehouse/logs
