@@ -34,14 +34,15 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
 
-  # Real end-to-end smoke run against the live sources, kept small:
-  # one green-taxi month plus weather. Run twice to prove reruns are idempotent.
+  # Real end-to-end smoke run against the live sources, kept small: one month of
+  # yellow and green taxi plus weather, then the dbt warehouse. Ingest runs twice
+  # to prove reruns are idempotent.
   smoke-ingest:
     needs: unit-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
-      PIPELINE_TAXI_SERVICES: green
+      PIPELINE_TAXI_SERVICES: yellow,green
       PIPELINE_TAXI_START_MONTH: "2026-01"
       PIPELINE_TAXI_END_MONTH: "2026-01"
     steps:
@@ -65,3 +66,21 @@ jobs:
         run: uv run python -m ingestion all
       - name: Show what landed
         run: uv run python -m ingestion status
+      - name: dbt build (seeds, models, unit tests, data tests)
+        run: uv run dbt build --project-dir warehouse --profiles-dir warehouse
+      - name: dbt build again (incremental, nothing new)
+        run: uv run dbt build --project-dir warehouse --profiles-dir warehouse
+      - name: dbt source freshness
+        run: uv run dbt source freshness --project-dir warehouse --profiles-dir warehouse
+      - name: Show data quality report and marts
+        run: |
+          uv run python - <<'PY'
+          import duckdb
+          con = duckdb.connect("data/warehouse.duckdb", read_only=True)
+          for sql in [
+              "select source_file, raw_rows, rejected_rows, rejected_share, duplicate_rows_removed, clean_rows from marts.dq_trip_quality",
+              "select service_type, pickup_borough, sum(trips) trips, round(sum(total_revenue)) revenue from marts.mart_monthly_zone_revenue group by all order by trips desc limit 10",
+              "select dimension, bucket, day_type, days, avg_trips_per_day, trips_vs_baseline_pct, avg_credit_card_tip_pct from marts.mart_weather_impact order by all",
+          ]:
+              con.sql(sql).show(max_width=200)
+          PY

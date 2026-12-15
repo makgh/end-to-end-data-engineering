@@ -226,3 +226,7 @@ __marimo__/
 data/
 *.duckdb
 *.duckdb.wal
+warehouse/target/
+warehouse/dbt_packages/
+warehouse/logs/
+logs/

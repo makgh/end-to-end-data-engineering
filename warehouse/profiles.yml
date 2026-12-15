@@ -1,0 +1,11 @@
+# Committed on purpose: it holds no secrets. The DuckDB file path comes from the
+# same PIPELINE_DUCKDB_PATH variable the ingestion code uses. Run dbt from the repo root.
+nyc_taxi_warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('PIPELINE_DUCKDB_PATH', 'data/warehouse.duckdb') }}"
+      threads: 4
+      settings:
+        memory_limit: "{{ env_var('DUCKDB_MEMORY_LIMIT', '4GB') }}"

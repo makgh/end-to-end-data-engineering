@@ -1,0 +1,76 @@
+version: 2
+
+models:
+  - name: mart_monthly_zone_revenue
+    description: "Output A: monthly trips and revenue per service and pickup zone."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: pickup_month
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: service_type
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: pickup_location_id
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: pickup_borough
+        data_type: varchar
+      - name: pickup_zone
+        data_type: varchar
+      - name: trips
+        data_type: bigint
+        data_tests:
+          - positive
+      - name: total_revenue
+        data_type: double
+      - name: fare_revenue
+        data_type: double
+      - name: avg_fare
+        data_type: double
+      - name: avg_trip_distance_miles
+        data_type: double
+      - name: avg_trip_duration_minutes
+        data_type: double
+      - name: credit_card_tip_pct
+        data_type: double
+
+  - name: mart_daily_demand_weather
+    description: Trips per day joined to that day's NYC weather.
+    columns:
+      - name: trip_date
+        data_tests: [unique, not_null]
+
+  - name: mart_weather_impact
+    description: "Output B: average demand, fares and tips per rain and temperature bucket."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: dimension
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [rain, temperature]
+      - name: bucket
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: day_type
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: days
+        data_type: bigint
+      - name: avg_trips_per_day
+        data_type: double
+      - name: trips_vs_baseline_pct
+        data_type: double
+      - name: avg_fare
+        data_type: double
+      - name: avg_trip_distance_miles
+        data_type: double
+      - name: avg_credit_card_tip_pct
+        data_type: double

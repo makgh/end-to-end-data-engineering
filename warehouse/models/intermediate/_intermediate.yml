@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: int_trips_flagged
+    description: All trips from both services with a surrogate trip_id and a rejection_reason per cleaning rule.
+    columns:
+      - name: rejection_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_timestamp, dropoff_before_pickup, duration_too_long,
+                         pickup_outside_file_month, missing_location, invalid_distance,
+                         negative_amount]
+  - name: int_trips_cleaned
+    description: Valid trips only, one row per trip_id.
+    columns:
+      - name: trip_id
+        data_tests: [unique, not_null]
+
+unit_tests:
+  - name: cleaning_rules_flag_bad_trips
+    description: Each cleaning rule tags the row it should, and a good trip passes.
+    model: int_trips_flagged
+    given:
+      - input: ref('stg_yellow_trips')
+        rows:
+          - {service_type: yellow, vendor_id: 1, pickup_datetime: "2026-01-05 10:00:00", dropoff_datetime: "2026-01-05 10:20:00", pickup_location_id: 1, dropoff_location_id: 2, trip_distance: 3.0, fare_amount: 15, total_amount: 20, source_file: yellow_tripdata_2026-01.parquet}
+          - {service_type: yellow, vendor_id: 1, pickup_datetime: "2026-01-05 10:00:00", dropoff_datetime: "2026-01-05 09:00:00", pickup_location_id: 1, dropoff_location_id: 2, trip_distance: 3.0, fare_amount: 15, total_amount: 20, source_file: yellow_tripdata_2026-01.parquet}
+          - {service_type: yellow, vendor_id: 1, pickup_datetime: "2025-12-31 23:50:00", dropoff_datetime: "2026-01-01 00:10:00", pickup_location_id: 1, dropoff_location_id: 2, trip_distance: 3.0, fare_amount: 15, total_amount: 20, source_file: yellow_tripdata_2026-01.parquet}
+          - {service_type: yellow, vendor_id: 1, pickup_datetime: "2026-01-05 11:00:00", dropoff_datetime: "2026-01-05 11:10:00", pickup_location_id: 1, dropoff_location_id: 2, trip_distance: 1.0, fare_amount: -5, total_amount: -5, source_file: yellow_tripdata_2026-01.parquet}
+          - {service_type: yellow, vendor_id: 1, pickup_datetime: "2026-01-05 12:00:00", dropoff_datetime: "2026-01-07 12:00:00", pickup_location_id: 1, dropoff_location_id: 2, trip_distance: 1.0, fare_amount: 5, total_amount: 5, source_file: yellow_tripdata_2026-01.parquet}
+      - input: ref('stg_green_trips')
+        rows: []
+    expect:
+      rows:
+        - {pickup_datetime: "2026-01-05 10:00:00", rejection_reason: null}
+        - {pickup_datetime: "2026-01-05 10:00:00", rejection_reason: dropoff_before_pickup}
+        - {pickup_datetime: "2025-12-31 23:50:00", rejection_reason: pickup_outside_file_month}
+        - {pickup_datetime: "2026-01-05 11:00:00", rejection_reason: negative_amount}
+        - {pickup_datetime: "2026-01-05 12:00:00", rejection_reason: duration_too_long}
+
+  - name: dedup_keeps_latest_copy_and_drops_rejected
+    model: int_trips_cleaned
+    given:
+      - input: ref('int_trips_flagged')
+        rows:
+          - {trip_id: a, loaded_at: "2026-01-10 00:00:00", source_file: f1, rejection_reason: null}
+          - {trip_id: a, loaded_at: "2026-02-10 00:00:00", source_file: f1, rejection_reason: null}
+          - {trip_id: b, loaded_at: "2026-01-10 00:00:00", source_file: f1, rejection_reason: null}
+          - {trip_id: c, loaded_at: "2026-01-10 00:00:00", source_file: f1, rejection_reason: negative_amount}
+    expect:
+      rows:
+        - {trip_id: a, loaded_at: "2026-02-10 00:00:00"}
+        - {trip_id: b, loaded_at: "2026-01-10 00:00:00"}
