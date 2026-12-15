@@ -31,8 +31,8 @@ jobs:
             clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
           git log -1 --oneline
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked
-      - run: uv run pytest
+      - run: uv sync --locked --all-groups
+      - run: uv run --all-groups pytest
 
   # Real end-to-end smoke run against the live sources, kept small: one month of
   # yellow and green taxi plus weather, then the dbt warehouse, all through the

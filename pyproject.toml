@@ -12,6 +12,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+dashboard = [
+    "streamlit>=1.40,<2",
+]
 dev = [
     "pytest>=8",
     "responses>=0.25",
