@@ -171,6 +171,13 @@ def build_steps(settings: Settings, run_id: str, opts: RunOptions,
             Step("dbt_build", lambda: dbt(settings, build_args, opts.json_logs)),
             Step("dbt_source_freshness", lambda: dbt(settings, ["source", "freshness"], opts.json_logs)),
         ]
+        # Optional serving copy in Postgres (docker-compose sets the DSN).
+        dsn = os.environ.get("PIPELINE_POSTGRES_DSN")
+        if dsn:
+            from pipeline.export_postgres import export_marts
+
+            steps.append(Step("export_postgres", lambda: export_marts(settings.duckdb_path, dsn),
+                              attempts=3, base_delay_s=5.0))
     return steps
 
 

@@ -17,6 +17,20 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A throwaway Postgres so the export-to-Postgres tests run for real, not mocked.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pipeline
+          POSTGRES_PASSWORD: pipeline
+          POSTGRES_DB: warehouse
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pipeline -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PIPELINE_TEST_POSTGRES_DSN: postgresql://pipeline:pipeline@localhost:5432/warehouse
     steps:
       # This repo uses SHA-256 git objects, which actions/checkout cannot fetch
       # ("mismatched algorithms"). A plain git clone detects the format itself.
@@ -106,12 +120,31 @@ jobs:
         run: |
           docker compose build
           docker image ls nyc-taxi-pipeline:local
-      - name: Pipeline run 1 in a container
+      - name: Start Postgres and pgAdmin
+        run: docker compose up -d --wait postgres pgadmin
+      - name: Pipeline run 1 in a container (ends by exporting marts to Postgres)
         run: docker compose run --rm pipeline
       - name: Pipeline run 2 in a container (state kept in the volume, nothing reloaded)
         run: docker compose run --rm pipeline python -m pipeline run --text-logs
       - name: Run history from inside the container
         run: docker compose run --rm pipeline python -m pipeline history
+      - name: Marts are queryable in Postgres
+        run: |
+          docker compose exec -T postgres psql -U pipeline -d warehouse -v ON_ERROR_STOP=1 -c "
+            select table_name from information_schema.tables where table_schema = 'analytics' order by 1;" -c "
+            select service_type, count(*) as zone_rows, sum(trips) as trips
+            from analytics.mart_monthly_zone_revenue group by 1 order by 1;"
+          rows=$(docker compose exec -T postgres psql -U pipeline -d warehouse -tAc \
+            "select count(*) from analytics.mart_monthly_zone_revenue")
+          test "$rows" -gt 0
+      - name: pgAdmin is up
+        run: |
+          for i in $(seq 1 40); do
+            curl -sf http://localhost:8080/misc/ping && exit 0
+            sleep 3
+          done
+          docker compose logs pgadmin | tail -50
+          exit 1
       - name: Dashboard container is healthy and serves the app
         run: |
           docker compose up -d dashboard
