@@ -1,0 +1,16 @@
+# Keep the build context small and free of local state and secrets.
+.git
+.github
+.venv
+.env
+data
+logs
+warehouse/target
+warehouse/logs
+warehouse/dbt_packages
+tests
+docs
+**/__pycache__
+**/*.pyc
+*.duckdb
+*.duckdb.wal

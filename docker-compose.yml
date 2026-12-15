@@ -1,0 +1,42 @@
+# Run the whole project with only Docker installed:
+#   docker compose run --rm pipeline        # ingest -> checks -> dbt -> freshness
+#   docker compose up dashboard             # http://localhost:8501
+# Both services share the named volume "warehouse-data" (raw files + DuckDB file).
+
+x-app: &app
+  build: .
+  image: nyc-taxi-pipeline:local
+  volumes:
+    - warehouse-data:/app/data
+  environment:
+    # Same overrides as .env.example; set them in your shell or a .env file.
+    PIPELINE_TAXI_SERVICES: ${PIPELINE_TAXI_SERVICES:-yellow,green}
+    PIPELINE_TAXI_START_MONTH: ${PIPELINE_TAXI_START_MONTH:-2026-01}
+    PIPELINE_TAXI_END_MONTH: ${PIPELINE_TAXI_END_MONTH:-2026-03}
+    DUCKDB_MEMORY_LIMIT: ${DUCKDB_MEMORY_LIMIT:-4GB}
+
+services:
+  pipeline:
+    <<: *app
+    command: ["python", "-m", "pipeline", "run"]
+
+  dashboard:
+    <<: *app
+    command:
+      - streamlit
+      - run
+      - dashboard/app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+      - --browser.gatherUsageStats=false
+    ports:
+      - "8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  warehouse-data:
