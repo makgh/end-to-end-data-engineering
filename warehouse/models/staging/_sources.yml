@@ -1,0 +1,33 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Raw layer written by the Python ingestion package (one row per source record).
+    schema: raw
+    config:
+      loaded_at_field: _loaded_at
+    tables:
+      - name: yellow_trips
+        description: TLC yellow taxi trip records, one Parquet file per month.
+        config:
+          # TLC publishes monthly with a ~2 month lag, so a month-old load is normal.
+          freshness:
+            warn_after: {count: 45, period: day}
+            error_after: {count: 90, period: day}
+      - name: green_trips
+        description: TLC green taxi trip records, one Parquet file per month.
+        config:
+          freshness:
+            warn_after: {count: 45, period: day}
+            error_after: {count: 90, period: day}
+      - name: weather_daily
+        description: Open-Meteo daily weather for NYC, loaded incrementally by date watermark.
+        config:
+          # Weather is pulled daily, so a stale table means the scheduled run is broken.
+          freshness:
+            warn_after: {count: 2, period: day}
+            error_after: {count: 5, period: day}
+        columns:
+          - name: date
+            data_tests:
+              - not_null

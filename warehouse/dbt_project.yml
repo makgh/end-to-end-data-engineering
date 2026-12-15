@@ -1,0 +1,48 @@
+name: nyc_taxi_warehouse
+version: "0.1.0"
+config-version: 2
+profile: nyc_taxi_warehouse
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Trips outside these bounds are treated as bad records and dropped in intermediate.
+  max_trip_duration_hours: 24
+  max_trip_distance_miles: 200
+  # Incremental lookback: fct_trips reprocesses anything loaded within this window
+  # of the newest row it already has, so late reloads of a month are picked up.
+  incremental_lookback_days: 3
+
+models:
+  nyc_taxi_warehouse:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  nyc_taxi_warehouse:
+    +schema: reference
+    taxi_zone_lookup:
+      +column_types:
+        locationid: integer
+        borough: varchar
+        zone: varchar
+        service_zone: varchar
+    payment_type_lookup:
+      +column_types:
+        payment_type: integer
+        description: varchar

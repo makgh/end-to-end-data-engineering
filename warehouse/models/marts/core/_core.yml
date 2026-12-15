@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: dim_zones
+    description: NYC taxi zones from the TLC lookup seed.
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+      - name: borough
+        data_tests: [not_null]
+
+  - name: fct_trips
+    description: >
+      One row per valid, deduplicated trip (yellow and green). Incremental on loaded_at
+      with delete+insert on trip_id.
+    columns:
+      - name: trip_id
+        description: Surrogate key (md5) over service, vendor, timestamps, locations, distance and total.
+        data_tests: [unique, not_null]
+      - name: service_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [yellow, green]
+      - name: pickup_datetime
+        data_tests: [not_null]
+      - name: pickup_location_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_zones')
+                field: location_id
+              config:
+                severity: warn
+      - name: total_amount
+        data_tests: [not_null]
+
+  - name: dq_trip_quality
+    description: Per source file counts of raw, rejected (by rule), duplicate and clean rows.
+    columns:
+      - name: source_file
+        data_tests: [unique, not_null]
