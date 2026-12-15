@@ -1,0 +1,44 @@
+# Pipeline configuration. Every value here can be overridden by an environment
+# variable (see .env.example), so CI and your laptop can share one file.
+
+[storage]
+# "local" keeps raw files under data/raw and the warehouse in data/warehouse.duckdb.
+# "s3" is reserved for the cloud raw layer (added later, after the AWS setup is agreed).
+backend = "local"
+raw_dir = "data/raw"
+duckdb_path = "data/warehouse.duckdb"
+
+[taxi]
+# TLC publishes one Parquet file per service per month, with about a two-month lag.
+base_url = "https://d37ci6vzurychx.cloudfront.net/trip-data"
+services = ["yellow", "green"]
+# Inclusive month window loaded by default (YYYY-MM). Kept small on purpose.
+start_month = "2026-01"
+end_month = "2026-03"
+
+[weather]
+# Open-Meteo historical weather archive: free, no API key.
+base_url = "https://archive-api.open-meteo.com/v1/archive"
+location_name = "new_york_city"
+latitude = 40.7128
+longitude = -74.0060
+timezone = "America/New_York"
+# First day to load on an empty table; later runs continue from the watermark.
+start_date = "2026-01-01"
+# The archive lags real time by a few days; never ask for days newer than this.
+lag_days = 6
+daily_variables = [
+    "weather_code",
+    "temperature_2m_max",
+    "temperature_2m_min",
+    "temperature_2m_mean",
+    "precipitation_sum",
+    "rain_sum",
+    "snowfall_sum",
+    "wind_speed_10m_max",
+]
+
+[http]
+timeout_seconds = 60
+max_retries = 4
+backoff_factor = 2.0

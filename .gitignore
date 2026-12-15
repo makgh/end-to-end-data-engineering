@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Pipeline data (raw files and the DuckDB warehouse are build outputs, never committed)
+data/
+*.duckdb
+*.duckdb.wal

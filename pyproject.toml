@@ -1,0 +1,20 @@
+[project]
+name = "nyc-taxi-pipeline"
+version = "0.1.0"
+description = "End-to-end batch pipeline: NYC taxi trips + NYC weather -> DuckDB raw layer -> dbt warehouse -> analytics"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1,<2",
+    "requests>=2.32,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "responses>=0.25",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

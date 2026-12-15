@@ -1,0 +1,67 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # This repo uses SHA-256 git objects, which actions/checkout cannot fetch
+      # ("mismatched algorithms"). A plain git clone detects the format itself.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  # Real end-to-end smoke run against the live sources, kept small:
+  # one green-taxi month plus weather. Run twice to prove reruns are idempotent.
+  smoke-ingest:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PIPELINE_TAXI_SERVICES: green
+      PIPELINE_TAXI_START_MONTH: "2026-01"
+      PIPELINE_TAXI_END_MONTH: "2026-01"
+    steps:
+      # This repo uses SHA-256 git objects, which actions/checkout cannot fetch
+      # ("mismatched algorithms"). A plain git clone detects the format itself.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --oneline
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: First run (downloads and loads)
+        run: uv run python -m ingestion all
+      - name: Second run (should skip, no duplicates)
+        run: uv run python -m ingestion all
+      - name: Show what landed
+        run: uv run python -m ingestion status
